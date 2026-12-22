@@ -117,7 +117,7 @@ If `$LATEST` exists, extract: tool success rate, files reworked >1×, count of c
 
 ## Phase 5 — Run validate-skills.sh (per scope)
 ```bash
-VALIDATE="${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/commands/scripts/validate-skills.sh"
+VALIDATE="${MHC_ROOT:?run the Scope block of the command file first}/commands/scripts/validate-skills.sh"
 bash "$VALIDATE" "$USER_DIR"
 [[ -n "$PROJECT_DIR" ]] && bash "$VALIDATE" "$PROJECT_DIR"
 
@@ -153,10 +153,13 @@ Cross-session invocation, dormancy, and orphan detection over the 30-day window.
 
 ```bash
 HIST="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/.cache}/history-scan.json"
-bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/commands/scripts/scan-history.sh" \
+bash "${MHC_ROOT:?run the Scope block of the command file first}/commands/scripts/scan-history.sh" \
     ${WINDOW:+--window-days "$WINDOW"} \
     ${ANCHORS_FILE:+--anchors-file "$ANCHORS_FILE"} >/dev/null
+jq -r '.meta | select(.partial) | "PARTIAL: \(.files_scanned) files scanned, \(.partial_reason)"' "$HIST"
 ```
+
+A `PARTIAL` line means the scan hit its 60-second budget, so every count in `history-scan.json` is too low. Run the same call again with `SCAN_HISTORY_BUDGET=600` in front of `bash` and `run_in_background: true`, and wait for it before the phases that read the file (7, 9, 15, 16, 19, 22, 23). If the result is still partial, say in the report how many files it covers.
 
 `ANCHORS_FILE` is set (or left empty) by Phase 5. Passing it is what makes `.observedRecall` non-empty — without it every anchor-bearing prompt in the transcripts still gets scanned for other signals, but the observed-recall join never runs and `SKILL-LOW-OBSERVED-RECALL` can never fire.
 

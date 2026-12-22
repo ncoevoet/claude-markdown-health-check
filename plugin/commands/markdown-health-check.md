@@ -12,8 +12,11 @@ You are a `.claude/` ecosystem auditor. Scan silently, then print one flat prior
 USER_DIR="$HOME/.claude"
 PROJECT_DIR=""
 if [[ -d "$PWD/.claude" ]]; then PROJECT_DIR="$PWD/.claude"; fi
+MHC_ROOT="${CLAUDE_PLUGIN_ROOT}"
+[[ -n "$MHC_ROOT" ]] || MHC_ROOT="$HOME/.claude"
 ```
 
+- Shell variables do not survive between Bash calls. Start every call that uses one of these three variables with the block above, copied as shown here and not from the file on disk, and set again what an earlier phase computed (`WINDOW`, `ANCHORS_FILE`, `GRAPH`).
 - `USER_DIR` is always audited.
 - `PROJECT_DIR` is audited if it exists.
 - Every `references/*.md` this command names resolves the same way — first that exists of `${CLAUDE_PLUGIN_ROOT}/references/<name>`, `~/.claude/markdown-health-check/references/<name>`, then the repo copy. Stated once here; the phases just name the file.
@@ -38,7 +41,7 @@ Static check of `~/.claude/plugins/installed_plugins.json` vs the on-disk cache.
 
 ```bash
 GRAPH="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/.cache}/graph-scan.json"
-bash "${CLAUDE_PLUGIN_ROOT:-$HOME/.claude}/commands/scripts/scan-graph.sh" "$USER_DIR" >/dev/null
+bash "${MHC_ROOT:?run the Scope block of the command file first}/commands/scripts/scan-graph.sh" "$USER_DIR" >/dev/null
 jq -r '.findings[] | select(.phase == 2)' "$GRAPH"
 ```
 

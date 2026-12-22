@@ -15,10 +15,11 @@ A separate, per-skill budget applies after `/compact`: Claude Code re-attaches t
 ## Compute the cost (per scope)
 
 ```bash
+VALIDATE="${MHC_ROOT:?run the Scope block of the command file first}/commands/scripts/validate-skills.sh"
 # The script assumes a 1M-token window, or 200K when settings turn 1M off or name an older
 # model. Optional: CLAUDE_CONTEXT_TOKENS=<n> overrides it.
-read -r U_TOTAL U_COUNT U_BUDGET U_OVER < <(bash validate-skills.sh --listing-cost "$USER_DIR")
-[[ -n "$PROJECT_DIR" ]] && read -r P_TOTAL P_COUNT P_BUDGET P_OVER < <(bash validate-skills.sh --listing-cost "$PROJECT_DIR")
+read -r U_TOTAL U_COUNT U_BUDGET U_OVER < <(bash "$VALIDATE" --listing-cost "$USER_DIR")
+[[ -n "$PROJECT_DIR" ]] && read -r P_TOTAL P_COUNT P_BUDGET P_OVER < <(bash "$VALIDATE" --listing-cost "$PROJECT_DIR")
 GRAND_TOTAL=$(( U_TOTAL + ${P_TOTAL:-0} ))
 GRAND_COUNT=$(( U_COUNT + ${P_COUNT:-0} ))
 # One budget for the session. The project run reads the user, project and local settings, so
