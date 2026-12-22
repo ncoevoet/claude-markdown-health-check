@@ -13,8 +13,8 @@
 #   ~/.claude/usage-data/{session-meta,facets}/*.json
 #
 # Output: ${CLAUDE_PLUGIN_DATA:-~/.claude/.cache}/history-scan.json
-# TTL: 24h (override via SCAN_HISTORY_TTL).
-# Hard cap: 60s wall time. On timeout, meta.partial=true.
+# TTL: 24h (override via SCAN_HISTORY_TTL). A partial result is never reused.
+# Time budget: 60s (override via SCAN_HISTORY_BUDGET). On timeout, meta.partial=true.
 
 set -uo pipefail
 
@@ -62,9 +62,10 @@ anchors_fingerprint() {
 }
 
 if [ "$NO_CACHE" = 0 ] && [ "$REFRESH" = 0 ] && [ -s "$CACHE_FILE" ]; then
+    cache_partial=$(jq -r '.meta.partial' "$CACHE_FILE" 2>/dev/null)
     cache_window=$(jq -r '.meta.window_days // empty' "$CACHE_FILE" 2>/dev/null)
     cache_anchors_fp=$(jq -r '.meta.anchors_fingerprint // empty' "$CACHE_FILE" 2>/dev/null)
-    if [ "$cache_window" = "$WINDOW_DAYS" ] && [ "$cache_anchors_fp" = "$(anchors_fingerprint)" ]; then
+    if [ "$cache_partial" = false ] && [ "$cache_window" = "$WINDOW_DAYS" ] && [ "$cache_anchors_fp" = "$(anchors_fingerprint)" ]; then
         age=$(( $(date +%s) - $(stat -c %Y "$CACHE_FILE" 2>/dev/null || echo 0) ))
         if [ "$age" -lt "$TTL_SECONDS" ]; then
             cat "$CACHE_FILE"

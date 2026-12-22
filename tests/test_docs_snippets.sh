@@ -58,5 +58,61 @@ else
     no "docs-snippets: ratio == 0 on filler-free prose — got $ratio"
 fi
 
+echo "=== docs-snippets: bundled scripts resolve in both install modes ==="
+
+# Claude Code fills in the exact text ${CLAUDE_PLUGIN_ROOT} in the command file. It leaves the
+# ${CLAUDE_PLUGIN_ROOT:-default} form alone, fills in nothing in a file read later from
+# references/, and does not export the variable to Bash. A snippet that relied on either ran
+# whatever scripts an old `make install` had left in ~/.claude.
+CMD="$REPO/plugin/commands/markdown-health-check.md"
+REFS="$REPO/plugin/references"
+
+hits=$(grep -rnF "\${CLAUDE_PLUGIN_ROOT:-" "$CMD" "$REFS"; grep -rnF "CLAUDE_PLUGIN_ROOT" "$REFS")
+if [ -z "$hits" ]; then
+    ok "docs-snippets: no plugin-root form that Claude Code leaves unfilled"
+else
+    no "docs-snippets: no plugin-root form that Claude Code leaves unfilled"; printf '%s\n' "$hits" | cut -c1-160
+fi
+
+# Fenced lines that name a bundled script as a path or a `bash` argument, comments excluded.
+script_lines=$(awk '/^ *```bash/{f=1;next} /^ *```/{f=0} f && !/^ *#/ && /(bash |\/)(validate-skills|scan-graph|scan-history)\.sh/{print FILENAME":"FNR": "$0}' \
+    "$CMD" "$REFS"/*.md)
+total=$(grep -c . <<<"$script_lines")
+unrooted=$(grep -vF "\${MHC_ROOT:?" <<<"$script_lines")
+if [ "$total" -gt 0 ] && [ -z "$unrooted" ]; then
+    ok "docs-snippets: all $total script calls go through MHC_ROOT"
+else
+    no "docs-snippets: all $total script calls go through MHC_ROOT"; printf '%s\n' "$unrooted" | cut -c1-160
+fi
+
+scope_block=$(awk '/^## Scope/{s=1} s&&/^```bash$/{f=1;next} f&&/^```$/{exit} f' "$CMD")
+tmp=$(mktemp -d)
+mkdir -p "$tmp/plugin/commands/scripts" "$tmp/home/.claude/commands/scripts"
+resolve_root() { (cd "$tmp" && env -u CLAUDE_PLUGIN_ROOT "HOME=$tmp/home" bash -c "$1"$'\n''printf %s "${MHC_ROOT:-unset}"'); }
+
+# Plugin install, with old `make install` scripts still present: the plugin copy must win.
+got=$(resolve_root "${scope_block//"\${CLAUDE_PLUGIN_ROOT}"/$tmp/plugin}")
+if [ "$got" = "$tmp/plugin" ]; then
+    ok "docs-snippets: plugin install resolves to the plugin, not to old ~/.claude scripts"
+else
+    no "docs-snippets: plugin install resolves to the plugin, not to old ~/.claude scripts — got $got"
+fi
+
+# A plugin directory that is gone must fail later on, not switch to the ~/.claude copies.
+got=$(resolve_root "${scope_block//"\${CLAUDE_PLUGIN_ROOT}"/$tmp/removed}")
+if [ "$got" = "$tmp/removed" ]; then
+    ok "docs-snippets: a missing plugin directory does not fall back to ~/.claude"
+else
+    no "docs-snippets: a missing plugin directory does not fall back to ~/.claude — got $got"
+fi
+
+got=$(resolve_root "$scope_block")
+if [ "$got" = "$tmp/home/.claude" ]; then
+    ok "docs-snippets: make install resolves to ~/.claude"
+else
+    no "docs-snippets: make install resolves to ~/.claude — got $got"
+fi
+rm -rf "$tmp"
+
 printf '\ndocs-snippets: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

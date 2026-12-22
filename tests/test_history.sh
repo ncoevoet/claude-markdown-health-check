@@ -113,6 +113,32 @@ for f in "$EVALS"/*.json; do
     rm -rf "$tmp"
 done
 
+# Result cache: a scan cut short by the time budget must not be served again for the rest of the
+# TTL, while a complete one must be. A marker planted in the cache file shows which happened.
+if [ -z "$filter" ]; then
+    echo "=== result cache: partial vs complete ==="
+    tmp=$(mktemp -d)
+    mkdir -p "$tmp/home/.claude/projects/demo" "$tmp/cache"
+    printf '{"type":"user","timestamp":"%s","sessionId":"s1","message":{"role":"user","content":"hello"}}\n' \
+        "$TS_RECENT" >"$tmp/home/.claude/projects/demo/s1.jsonl"
+    out="$tmp/cache/history-scan.json"
+    scan() { env "HOME=$tmp/home" "CLAUDE_PLUGIN_DATA=$tmp/cache" "SCAN_HISTORY_BUDGET=$1" bash "$HISTORY" >/dev/null 2>&1; }
+    plant_marker() { jq '.meta.marker = true' "$out" >"$out.new" && mv "$out.new" "$out"; }
+    check_meta() {
+        local actual; actual=$(jq -r "$1" "$out" 2>/dev/null)
+        if [ "$actual" = "$2" ]; then ok "$3"; else no "$3 — got $actual"; fi
+    }
+    scan 0
+    check_meta '.meta.partial' true "history-cache: a zero budget gives a partial result"
+    plant_marker
+    scan 60
+    check_meta '.meta | "\(.marker) \(.partial) \(.files_scanned)"' "null false 1" "history-cache: a partial result is scanned again"
+    plant_marker
+    scan 60
+    check_meta '.meta.marker' true "history-cache: a complete result is reused"
+    rm -rf "$tmp"
+fi
+
 echo
 echo "history: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
