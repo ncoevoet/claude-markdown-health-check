@@ -12,9 +12,27 @@ Loaded by `/markdown-health-check` Phase 12. Phase 1 already checks CLAUDE.md *s
 | `LOCAL-MD-TRACKED` | a `CLAUDE.local.md` sits inside a git working tree with no `.gitignore` entry covering it — personal overrides should be gitignored | Hygiene |
 | `CLAUDEMD-OBVIOUS` | ≥6 consecutive bare path lines (a file-tree dump, list or fenced) of which ≥3 resolve on disk — the tree is one tool call away, so the lines buy nothing | Hygiene |
 | `CLAUDEMD-MEMORY-DRIFT` | ≥3 memory-shaped bullets — "Remember …", "The user prefers …", or any bullet under a *Memories* / *Notes to self* / *Learned* heading — that auto-memory now owns | Hygiene |
+| `AGENTSMD-NOT-READ` | an `AGENTS.md` that Claude Code does not read, in a project without a CLAUDE.md of its own (see below) | Structural |
 | `OVER-CONSTRAINED` | the body carries ≥12 shouted absolutes (`NEVER`, `MUST`, `DO NOT`, `ALWAYS`) per 100 lines — also applied to every `@import`, which loads every turn | Hygiene |
 
 Import detection only treats `@token` as an import when the token ends in an extension or starts with `./`, `../`, `~/`, or `/` — so `@mentions`, emails, and npm scopes are not flagged, and tokens inside fenced code blocks are ignored.
+
+## AGENTS.md
+
+Claude Code reads `AGENTS.md` as project instructions ([memory.md](https://code.claude.com/docs/en/memory.md#agents-md), v2.1.277 or later). `validate-skills.sh` runs every check above, and the length limit, on the project's `AGENTS.md` and `.claude/AGENTS.md` when they are read, with the same `CLAUDEMD-*` tags. The file name in the message tells which file it is.
+
+| Situation | Result |
+|---|---|
+| No `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the project or in a directory above it | read, audited |
+| `CLAUDE.md` in the project | not read, no finding: the documented default for a repository that carries both |
+| Only a `CLAUDE.local.md`, or a `CLAUDE.md` in a parent directory | not read → `AGENTSMD-NOT-READ` |
+| One of those files imports `AGENTS.md` | loaded that way, audited |
+| User setting `instructionFiles: claude-md-and-agents-md` | read next to `CLAUDE.md`, audited |
+| User setting `claude-md` or `managed-only`, or `cc-plugin-agents-md@builtin` disabled in `enabledPlugins` | not read → `AGENTSMD-NOT-READ`, unless the project has its own `CLAUDE.md` |
+
+- `~/.claude/CLAUDE.md` and `.claude/rules/` do not count. A blank `CLAUDE.md`, or one that `claudeMdExcludes` matches, does not count either (observed on CLI 2.1.355, not documented). An `AGENTS.md` that `claudeMdExcludes` matches is not read and not reported. The script does not expand `{a,b}` in these patterns, and lets `*` match across `/`.
+- `instructionFiles` sits under `pluginConfigs["cc-plugin-agents-md@builtin"].options` (`agents-md@builtin` before v2.1.285). Claude Code ignores it in project and local settings, so only `~/.claude/settings.json` is consulted. Managed settings and a `--settings` file are not visible to the script.
+- Not audited: an `AGENTS.md` in a subdirectory or a parent directory, and `~/.claude/AGENTS.md`. The command audits a project only when it has a `.claude/` directory, so a repository with just an `AGENTS.md` is out of its scope.
 
 
 ## What a good CLAUDE.md contains

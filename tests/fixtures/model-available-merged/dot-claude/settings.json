@@ -1,0 +1,6 @@
+{
+  "enforceAvailableModels": true,
+  "availableModels": [
+    "sonnet"
+  ]
+}

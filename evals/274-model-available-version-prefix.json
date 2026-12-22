@@ -1,0 +1,29 @@
+{
+  "id": "274-model-available-version-prefix",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-available-version-prefix",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "MODEL-NOT-AVAILABLE",
+      "BAD-FRONTMATTER-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "a version prefix permits later IDs that extend it, with or without [1m]",
+    "a family alias resolves to a permitted version of its family",
+    "inherit is never reported",
+    "a list entry matches in any letter case"
+  ]
+}

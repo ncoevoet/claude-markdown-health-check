@@ -67,7 +67,7 @@ Extract these values, write them as JSON to `$CACHE`, and populate the Threshold
 
 If a fetched value differs from the fallback hardcoded above, use the fetched value AND emit `[STALE-THRESHOLD] <key>: <old> → <new>` so the command itself gets updated.
 
-Note: hook `timeout` defaults differ per type and event — `command`/`http`/`mcp_tool` default to 600s, except 30s on `UserPromptSubmit`, `PreModelSwitch` and `PostModelSwitch` and 10s on `MessageDisplay`; `prompt` 30s; `agent` 60s; `SessionEnd` is capped at 60s. `validate-skills.sh` accounts for all of this in `SUSPICIOUS-TIMEOUT`.
+Note: hook `timeout` defaults differ per type and event — `command`/`http`/`mcp_tool` default to 600s, except 30s on `UserPromptSubmit`, `Interrupt`, `PreModelSwitch` and `PostModelSwitch` and 10s on `MessageDisplay`; `prompt` 30s; `agent` 60s; `SessionEnd` is capped at 60s. `validate-skills.sh` accounts for all of this in `SUSPICIOUS-TIMEOUT`.
 
 ## Phase 3 — Select Depth
 ```bash
@@ -190,7 +190,7 @@ Already implemented as part of Phase 5's deterministic checks: `validate-skills.
 Cycles, depth violations, and orphan ref files across the `references/*.md` graph. See `reference-graph.md`. Tags: `REF-CIRCULAR` (Critical), `REF-TOO-DEEP` (Structural), `REF-ORPHAN` (Hygiene). Reads `graph-scan.json` findings with `.phase == 11`.
 
 ## Phase 12 — CLAUDE.md Content Quality
-This phase judges whether each CLAUDE.md / `CLAUDE.local.md` in scope is actually *useful* to a fresh session. Read `claude-md-quality.md` for the rubric. For each CLAUDE.md found, verify its commands and paths against the real tree, then emit:
+This phase judges whether each CLAUDE.md / `CLAUDE.local.md` — and each `AGENTS.md` that Claude Code reads as project instructions — in scope is actually *useful* to a fresh session. Read `claude-md-quality.md` for the rubric. For each CLAUDE.md found, verify its commands and paths against the real tree, then emit:
 - A command, path, or version CLAUDE.md states that the codebase contradicts → `CLAUDEMD-STALE`. This includes a **self-referential count** the referenced file contradicts — "all N rules", "N modules", "N steps" where the cited file actually holds a different number (e.g. CLAUDE.md says "all 36 rules" but `critical-rules.md` defines 41).
 - Generic boilerplate not specific to this repo → `CLAUDEMD-GENERIC`
 - No build/test/run commands, or no architecture map → `CLAUDEMD-THIN`
@@ -198,6 +198,8 @@ This phase judges whether each CLAUDE.md / `CLAUDE.local.md` in scope is actuall
 Then compute the **per-file CLAUDE.md score** (always-on; see the rubric in `claude-md-quality.md`) from the surviving findings and render it per `report-format.md`.
 
 Skip at Quick depth. A short but accurate CLAUDE.md is not a finding.
+
+**`AGENTS.md`.** Phase 5 decides which `AGENTS.md` files are read and prints an `AGENTS.md lines:` entry in its summary for each. Treat those files as the project's CLAUDE.md in this phase and wherever another phase asks whether CLAUDE.md mentions something. An `AGENTS.md` that is not read → `AGENTSMD-NOT-READ` (relay; do not judge its content). See `claude-md-quality.md` § "AGENTS.md".
 
 Two more judgment-free relays land here from Phase 5, both from the Claude 5 context-engineering guidance: a block of ≥6 consecutive bare path lines whose entries resolve on disk → `CLAUDEMD-OBVIOUS` (the file tree is one tool call away; the budget belongs to the gotchas), and ≥3 memory-shaped bullets — "Remember …", "The user prefers …", anything under a *Notes to self* / *Memories* heading → `CLAUDEMD-MEMORY-DRIFT` (auto-memory owns those now, and keeps them out of every-turn context). An annotated architecture map, where each entry carries a relationship or a quirk, is not a listing — it is exactly what the file should hold.
 
@@ -243,7 +245,7 @@ Rewrite mode (when `--compress-bodies`):
 - Intent-judgment indicators (Discovery, from the script): `SKILL-MCP-REFERENCE` (a skill names `Server:tool_name`) — judge whether the skill's stated purpose needs that server; `RULE-PATH-LOST-ON-COMPACT` (a hard directive inside a path-scoped rule, which is reloaded after `/compact` only when a matching file is read again) — relay as `🔵 idea`. Any "directives in the last third of a file get ignored" reading is an undocumented heuristic: label it as such in prose and emit no tag for it.
 - Bash pattern broader than necessary (e.g., `Bash(cat:*)`) → `BROAD-PATTERN`
 - `reminders` entry contradicts current skill instructions, or references removed/renamed file → `STALE-REMINDER`
-- Current settings keys are valid — do not flag `permissions`, `skillOverrides`, `maxSkillDescriptionChars`, `claudeMdExcludes`, `autoMemoryDirectory`, `autoMemoryEnabled`, `enabledPlugins`, `outputStyle`, `defaultMode`, `enableAllProjectMcpServers`, `disableBypassPermissionsMode`, `enabledMcpjsonServers`, `disabledMcpjsonServers`.
+- Current settings keys are valid — do not flag `permissions`, `skillOverrides`, `skillListingMaxDescChars`, `claudeMdExcludes`, `autoMemoryDirectory`, `autoMemoryEnabled`, `enabledPlugins`, `outputStyle`, `defaultMode`, `enableAllProjectMcpServers`, `disableBypassPermissionsMode`, `enabledMcpjsonServers`, `disabledMcpjsonServers`.
 
 ## Phase 15 — Permission Allowlist Hygiene
 Cross-references `settings.json#permissions.allow` against the cross-session denial and tool-call signal in `history-scan.json`. See `permission-hygiene.md`. Tags: `PERM-DEAD-ENTRY` (Hygiene), `PERM-OVERBROAD` (Hygiene). `PERM-MISSING-ENTRY` is currently parked (no per-tool denial breakdown available).

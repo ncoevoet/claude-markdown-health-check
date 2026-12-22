@@ -1,0 +1,26 @@
+{
+  "id": "282-model-foundry-deployment",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-foundry-deployment",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA",
+      "AGENT-BAD-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "on Microsoft Foundry a model value is a user-defined deployment name, so no value is a schema error"
+  ]
+}

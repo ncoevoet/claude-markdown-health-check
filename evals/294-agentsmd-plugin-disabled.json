@@ -1,0 +1,31 @@
+{
+  "id": "294-agentsmd-plugin-disabled",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/agentsmd-plugin-disabled",
+    "needs_home_override": true,
+    "home_project_tree": true,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "AGENTSMD-NOT-READ",
+        "path_substring": "disabled"
+      }
+    ],
+    "must_not_flag": [
+      "CLAUDEMD-DEAD-IMPORT"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "disabling the built-in plugin turns AGENTS.md off"
+  ]
+}

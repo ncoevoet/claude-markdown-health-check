@@ -1,7 +1,7 @@
 # /markdown-health-check
 
 [![CI](https://github.com/ncoevoet/claude-markdown-health-check/actions/workflows/ci.yml/badge.svg)](https://github.com/ncoevoet/claude-markdown-health-check/actions/workflows/ci.yml)
-[![version](https://img.shields.io/badge/version-0.20.0-blue)](plugin/.claude-plugin/plugin.json)
+[![version](https://img.shields.io/badge/version-0.21.0-blue)](plugin/.claude-plugin/plugin.json)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-8A2BE2)](https://code.claude.com/docs/en/plugins)
 
@@ -17,7 +17,7 @@ It reports first and waits. Nothing is edited, moved, or deleted until you reply
 
 ![/markdown-health-check report](docs/demo.png)
 
-A scorecard with a letter grade, an always-on per-file CLAUDE.md score, and findings grouped by area — each a plain-language line led by a colored 🔴 / 🟠 / 🟡 / 🔵 badge with the trailing machine tag. It reports first and waits — nothing is touched until you reply.
+A scorecard with a letter grade, an always-on per-file CLAUDE.md (or `AGENTS.md`) score, and findings grouped by area — each a plain-language line led by a colored 🔴 / 🟠 / 🟡 / 🔵 badge with the trailing machine tag. It reports first and waits — nothing is touched until you reply.
 
 ## What it checks
 
@@ -28,7 +28,7 @@ A scorecard with a letter grade, an always-on per-file CLAUDE.md score, and find
 | **Skill-listing budget** | cumulative `description` + `when_to_use` block exceeding Claude Code's 1%-of-context budget; low-relevance and duplicate-domain skills |
 | **Skill usage** | dormant skills (no fires in 30d), never-fired skills, misfiring skills (loaded but no follow-through), orphan ledger entries |
 | **Skill–tool contract** | tools declared in `allowed-tools` but never called, tools called but not declared |
-| **Frontmatter schema** | `description` too short, `model` not in whitelist (`opus`/`sonnet`/`haiku`/`fable` families), `model` outside the org's `availableModels` when `enforceAvailableModels` is on, `allowed-tools` malformed, unknown fields |
+| **Frontmatter schema** | `description` too short, `model` that is neither a working alias nor a full model ID (`default` fails at run time), `model` pinned to a retired or deprecated version, `model` outside `availableModels`, `allowed-tools` malformed, unknown fields |
 | **Hooks** | files on disk not registered in `settings.json`, duplicate logic, suspicious timeouts, matchers that match no real tool, array or lower-case matchers and a bare `mcp__server` matcher that match nothing, and per-event timeout defaults (`UserPromptSubmit` 30s, `MessageDisplay` 10s, `SessionEnd` capped at 60s) |
 | **Hook reliability** | high failure-rate hooks, hooks registered but never fired, event-type mismatches (suppressed when `disableAllHooks` is set) |
 | **Hook safety** | hook script with no `#!` shebang, a script that emits a block/deny decision but exits 1 (non-blocking) instead of 2, `eval` of dynamic input, an http hook leaking the whole environment (auth header, no `allowedEnvVars`), an http hook whose URL matches no `allowedHttpHookUrls` pattern (Claude Code blocks it, so it never runs) |
@@ -46,6 +46,7 @@ A scorecard with a letter grade, an always-on per-file CLAUDE.md score, and find
 | **Memory hygiene** | dead `- [Title](file.md)` links, orphan files in memory dir, duplicate entries, stale dates (>365d), **stale body content** — a memory citing a path/script/behaviour the current tree contradicts |
 | **CLAUDE.md content** | dead `npm run <script>` (not in any `package.json` from the file up to the repo root), **self-referential count drift** ("all 36 rules" when the file holds 41), stale commands/paths/versions, generic boilerplate, missing build/test/run commands, a file-tree dump the file system already shows, session facts that belong in auto-memory — plus an always-on **per-file 0–100 score** with a criteria breakdown |
 | **CLAUDE.md imports** | dead `@path` imports, `@import` chains past the 4-hop limit, a `CLAUDE.local.md` not covered by `.gitignore` |
+| **AGENTS.md** | an `AGENTS.md` that Claude Code reads as project instructions gets every CLAUDE.md check; one it does not read (a lone `CLAUDE.local.md`, a `CLAUDE.md` in a parent directory, or a user setting takes its place) is reported. The project needs a `.claude/` directory to be audited |
 | **Context trend** (Deep depth) | low cache-hit sessions, output bloat per session |
 | **Cross-session patterns** (Deep depth) | recurring tool denials, recurring user corrections, missing skill gaps (subagents repeatedly spawned with no matching skill) |
 
@@ -186,7 +187,7 @@ The phase sequence runs flat from 1 to 25, renumbered from the previous 5a / 5b 
 | 9 — Skill–Tool Contract | Declared `allowed-tools` vs actually-called tools, per skill | Standard + Deep |
 | 10 — Frontmatter Strict Schema | Description min length, `model` whitelist, `allowed-tools` syntax, unknown fields (runs inside Phase 5) | All |
 | 11 — Reference Graph Health | Cycles, depth violations, orphan ref files | Standard + Deep |
-| 12 — CLAUDE.md Content Quality | Whether each CLAUDE.md actually helps — stale commands, generic boilerplate, thin coverage | Standard + Deep |
+| 12 — CLAUDE.md Content Quality | Whether each CLAUDE.md, or the `AGENTS.md` read instead, actually helps — stale commands, generic boilerplate, thin coverage | Standard + Deep |
 | 13 — Body Compression | Detects high-filler bodies; `--compress-bodies` opens the opt-in caveman:lite rewrite path | Standard + Deep |
 | 14 — Hooks, Agents, Settings | Registration, duplication, timeouts, broad patterns, stale reminders, risky security keys (`bypassPermissions`, `enableAllProjectMcpServers`) | Standard + Deep |
 | 15 — Permission Allowlist Hygiene | Dead entries, over-broad `:*` patterns | Standard + Deep |
@@ -239,7 +240,7 @@ Two layers, following Anthropic's [develop-tests](https://platform.claude.com/do
   HEALTH_CHECK_EVAL_RUNS=3 make evals   # majority vote to smooth LLM noise
   ```
 
-Cases live in `evals/*.json` (236 cases: 224 `grader.method: code` + 12 `llm-rubric`; numbered 01–267 with 31 ids unused — 43, 50, 113, 138–139, 208–209, 218–219, 222–229, 233–239, 243–249); fixtures in `tests/fixtures/`. 
+Cases live in `evals/*.json` (264 cases: 252 `grader.method: code` + 12 `llm-rubric`; numbered 01–295 with 31 ids unused — 43, 50, 113, 138–139, 208–209, 218–219, 222–229, 233–239, 243–249); fixtures in `tests/fixtures/`. 
 
 Tags are the stable machine contract, so the code-graded cases are immune to report-format changes. CI (`.github/workflows/ci.yml`) runs shellcheck + `bash -n` + the anonymization gate + eval-schema validation + the deterministic suite + the history aggregation suite on every push; it does **not** run the token-spending LLM evals. Every real-world miss or false positive should become a new case.
 
@@ -293,7 +294,7 @@ plugin/                                      # the installed tree — a plugin i
     └── command-phase-details.md             # Phases 1, 3-23, 26, 27 detail moved out of the command file
 
 evals/                                       # data-driven eval cases (dev-only, never installed)
-├── 01-clean-zero-findings.json … 267-hook-timeout-asyncrewake.json  (236 cases: 224 code + 12 LLM; 31 ids unused)
+├── 01-clean-zero-findings.json … 295-agentsmd-empty-claudemd.json  (264 cases: 252 code + 12 LLM; 31 ids unused)
 └── README.md                                # eval schema + how to run
 
 tests/                                       # deterministic test suite (dev-only, CI)

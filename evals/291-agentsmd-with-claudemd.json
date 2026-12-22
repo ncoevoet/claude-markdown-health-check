@@ -1,0 +1,27 @@
+{
+  "id": "291-agentsmd-with-claudemd",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/agentsmd-with-claudemd",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "AGENTSMD-NOT-READ",
+      "CLAUDEMD-DEAD-IMPORT"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "with a CLAUDE.md of its own the project does not load AGENTS.md: the documented default, not a finding",
+    "instructionFiles in project settings is ignored"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "288-agentsmd-shadowed-local",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/agentsmd-shadowed-local",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "AGENTSMD-NOT-READ",
+        "path_substring": "CLAUDE.local.md"
+      }
+    ],
+    "must_not_flag": [
+      "CLAUDEMD-DEAD-IMPORT"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "a CLAUDE.local.md alone stops Claude Code from reading AGENTS.md",
+    "an AGENTS.md that is not read is not audited"
+  ]
+}

@@ -43,8 +43,16 @@ hooks. Per the [hooks doc](https://code.claude.com/docs/en/hooks):
 | Event | Matcher matches |
 |---|---|
 | `PreToolUse` `PostToolUse` `PostToolUseFailure` `PermissionRequest` `PermissionDenied` | a tool name (`Bash`, `Edit\|Write`, `mcp__server__.*`) |
-| `SessionStart` | `startup` `resume` `clear` `compact` |
-| `SessionEnd` | `clear` `resume` `logout` `prompt_input_exit` |
+| `SessionStart` | `startup` `resume` `clear` `compact` `fork` |
+| `SessionEnd` | `clear` `resume` `logout` `prompt_input_exit` `other` |
+| `Setup` | `init` `maintenance` |
+| `Interrupt` | the interrupt source: `user` `session` `system` (default timeout 30s) |
+| `PreSkillShellCommand` | the tool that runs a skill's injected command: `Bash` `PowerShell` (can block it) |
+| `InstructionsLoaded` | `session_start` `nested_traversal` `path_glob_match` `include` `compact` |
+| `UserPromptExpansion` | a skill or command name |
+| `FileChanged` | literal filenames to watch (`.envrc\|.env`) |
+| `StopFailure` | error type (`rate_limit`, `server_error`, …) |
+| `Elicitation` `ElicitationResult` | an MCP server name |
 | `PreCompact` `PostCompact` | `manual` `auto` |
 | `Notification` | notification type (`permission_prompt`, `idle_prompt`, …) |
 | `SubagentStart` `SubagentStop` | agent type (`Explore`, `Plan`, custom) |
@@ -53,12 +61,9 @@ hooks. Per the [hooks doc](https://code.claude.com/docs/en/hooks):
 | `DirectoryAdded` | the add source (`slash_command`, `register_repo_root`) |
 | `UserPromptSubmit` `Stop` `PostToolBatch` `SessionEnd`-less events | no matcher (always fires) |
 
-Other current events that take no/elsewhere-defined matchers: `Setup`,
-`UserPromptExpansion`, `TaskCreated`, `TaskCompleted`, `StopFailure`,
-`InstructionsLoaded`, `CwdChanged`, `FileChanged`, `WorktreeCreate`,
-`WorktreeRemove`, `Elicitation`, `ElicitationResult`, `MessageDisplay` (no matcher;
-default timeout 10s),
-`TeammateIdle`. Treat any of these event NAMES as valid — do not flag an
+Other current events that take no/elsewhere-defined matchers: `TaskCreated`,
+`TaskCompleted`, `CwdChanged`, `WorktreeCreate`, `WorktreeRemove`, `MessageDisplay`
+(no matcher; default timeout 10s), `TeammateIdle`. Treat any of these event NAMES as valid — do not flag an
 unfamiliar event as an error.
 
 ## Matcher validity

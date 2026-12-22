@@ -1,0 +1,96 @@
+{
+  "id": "279-settings-scope-new-keys",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/settings-scope-new-keys",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "allowedAdminConsoleOrgUUIDs"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "allowMobileSimulatorToolsOutsideSandbox"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "allowNestedModelAccessUnderForceLogin"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "attributionProjectPolicy"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "desktopMcpServersListScope"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "disableDirectMcpSkills"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "disableRemotePreviewScripts"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "disableWindowsBashCommandSplit"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "enforceAnthropicSignIn"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "inferenceIdpOidc"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "axScreenReader"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "customHeadersHelper"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "forceLoginGatewayUrl"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "sshHostCommands"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "permissions.denyInsteadOfPrompting"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "sandbox.allowNestedUserNamespaces"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "sandbox.allowNewRepositories"
+      },
+      {
+        "tag": "SETTINGS-SCOPE-IGNORED",
+        "path_substring": "sandbox.credentials.preset"
+      }
+    ],
+    "must_not_flag": [],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "keys read only from user or managed settings are reported in a project file"
+  ]
+}

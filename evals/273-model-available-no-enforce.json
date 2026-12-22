@@ -1,0 +1,36 @@
+{
+  "id": "273-model-available-no-enforce",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-available-no-enforce",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "MODEL-NOT-AVAILABLE",
+        "path_substring": "newer-pin"
+      },
+      {
+        "tag": "MODEL-NOT-AVAILABLE",
+        "path_substring": "cased-alias"
+      }
+    ],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "availableModels applies to skill `model:` without enforceAvailableModels",
+    "claude-opus-4-8 does not permit claude-opus-5-6",
+    "the letter case of an alias does not hide it from the list"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "enforceAvailableModels": true,
+  "availableModels": [
+    "claude-opus-5",
+    "Sonnet"
+  ]
+}

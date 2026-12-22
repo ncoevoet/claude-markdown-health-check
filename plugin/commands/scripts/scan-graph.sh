@@ -254,7 +254,7 @@ scan_plugin_manifest_keys() {
     # manifest-reference `Fields` table: "The table lists the top-level keys in `plugin.json`."
     # `themes` and `monitors` are kept: "A top-level `themes` key still loads, with a
     # `claude plugin validate` warning" (same for `monitors`), so they are deprecated, not unknown.
-    local PJ_KEYS='$schema name displayName version description author homepage repository license keywords metadata icon documentationUrl supportUrl privacyPolicyUrl termsOfServiceUrl defaultEnabled dependencies settings userConfig types channels skills commands agents hooks mcpServers lspServers outputStyles workflows experimental themes monitors'
+    local PJ_KEYS='$schema name displayName version description author homepage repository license keywords metadata icon documentationUrl supportUrl privacyPolicyUrl termsOfServiceUrl defaultEnabled dependencies engines network settings userConfig types channels skills commands agents hooks mcpServers lspServers outputStyles workflows experimental themes monitors'
     # "## User configuration": "Each value is a strict object with these fields. An unknown key fails validation."
     # (`min` / `max` share one table row.)
     local UC_KEYS='type title description required default options multiple sensitive min max'
@@ -269,7 +269,7 @@ scan_plugin_manifest_keys() {
     # "Plugin entries": an entry "also accepts every `plugin.json` field" apart from the directory
     # listing fields (icon, documentationUrl, supportUrl, privacyPolicyUrl, termsOfServiceUrl: "In a
     # marketplace entry, `claude plugin validate` reports each one as an unknown field"), plus its own.
-    local ENTRY_KEYS='name source description version category tags strict relevance dependencies defaultEnabled displayName metadata headers headersHelper $schema author homepage repository license keywords settings userConfig types channels skills commands agents hooks mcpServers lspServers outputStyles workflows experimental themes monitors'
+    local ENTRY_KEYS='name source description version category tags strict relevance dependencies defaultEnabled displayName metadata headers headersHelper $schema author homepage repository license keywords engines network settings userConfig types channels skills commands agents hooks mcpServers lspServers outputStyles workflows experimental themes monitors'
 
     if [ -f "$pj" ]; then
         # Unrecognised top-level keys. manifest-reference "Unrecognized fields": "the field is

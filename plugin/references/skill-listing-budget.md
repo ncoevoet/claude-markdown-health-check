@@ -4,7 +4,7 @@ Loaded by `/markdown-health-check` Phase 6. Audits whether the cumulative skill-
 
 ## Why this exists
 
-Claude Code loads every skill's `description` + `when_to_use` into one listing block at session start, capped at **1% of the context window (8,000-char floor)**; `/doctor` surfaces this as `skillListingBudgetFraction`. Over budget, descriptions drop to name-only — still invocable by name, but Claude can't auto-route to it (routing keywords gone).
+Claude Code loads every skill's `description` + `when_to_use` into one listing block at session start, capped at **1% of the context window (8,000-char floor; 40,000 chars at the 1M tokens current models have)**; `/doctor` surfaces this as `skillListingBudgetFraction`. Over budget, descriptions drop to name-only — still invocable by name, but Claude can't auto-route to it (routing keywords gone).
 
 Per-entry combined `description` + `when_to_use` is separately hard-capped at **1,536 characters**, enforced by `validate-skills.sh` (`DESCRIPTION-TRUNCATED`) — do NOT re-check it here.
 
@@ -15,16 +15,20 @@ A separate, per-skill budget applies after `/compact`: Claude Code re-attaches t
 ## Compute the cost (per scope)
 
 ```bash
-# Optional: set CLAUDE_CONTEXT_TOKENS=1000000 for Opus 1M sessions.
-# Without it the script assumes 200000 (Sonnet/Haiku worst case).
+# The script assumes a 1M-token window, or 200K when settings turn 1M off or name an older
+# model. Optional: CLAUDE_CONTEXT_TOKENS=<n> overrides it.
 read -r U_TOTAL U_COUNT U_BUDGET U_OVER < <(bash validate-skills.sh --listing-cost "$USER_DIR")
 [[ -n "$PROJECT_DIR" ]] && read -r P_TOTAL P_COUNT P_BUDGET P_OVER < <(bash validate-skills.sh --listing-cost "$PROJECT_DIR")
 GRAND_TOTAL=$(( U_TOTAL + ${P_TOTAL:-0} ))
 GRAND_COUNT=$(( U_COUNT + ${P_COUNT:-0} ))
-GRAND_BUDGET=${U_BUDGET}   # budget is global, not per-scope
+# One budget for the session. The project run reads the user, project and local settings, so
+# its budget is the effective one.
+GRAND_BUDGET=${P_BUDGET:-$U_BUDGET}
 ```
 
-Budget resolution (most specific wins): `SLASH_COMMAND_TOOL_CHAR_BUDGET` env var → `skillListingBudgetFraction` in `<scope>/settings.json` (via `jq`) → default `0.01`. Multiply by `CLAUDE_CONTEXT_TOKENS × 4`, floor at 8,000 chars, per the docs.
+Budget resolution (most specific wins): `SLASH_COMMAND_TOOL_CHAR_BUDGET` env var → `skillListingBudgetFraction` in the local, project, then user settings file (via `jq`) → default `0.01`. Multiply by context tokens × 4, floor at 8,000 chars, per the docs.
+
+Context tokens (first match wins): `CLAUDE_CONTEXT_TOKENS` → 200,000 when `CLAUDE_CODE_DISABLE_1M_CONTEXT` is set in the environment or in a settings `env` block → 200,000 when the configured model is older than Opus 4.7, Sonnet 5 or Haiku 5.5 and has no `[1m]` suffix → 1,000,000. The configured model is `ANTHROPIC_MODEL`, else the settings `model`, else `ANTHROPIC_DEFAULT_MODEL`; an alias follows its `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`. A model picked with `--model`, or with `/model` for the current session only, is not visible to the script. `skillListingMaxDescChars` in the same settings files replaces the 1,536-character cap per entry.
 
 The script counts user + project SKILL.md + commands, excluding any with `disable-model-invocation` truthy (`true`/`yes`/`on`/`1`) — dropped from context entirely, so they cost nothing. Plugin, marketplace and bundled skills (`/loop`, `/simplify`, `/debug`, `/claude-api`, etc.) are NOT counted. The number is a **lower bound** — say so in the report; `/doctor`'s runtime number can exceed it. Trust a visible truncation banner (`+N more`) in the latest transcript over the script-side count.
 

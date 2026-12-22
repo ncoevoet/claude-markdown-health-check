@@ -1,0 +1,41 @@
+{
+  "id": "270-model-value-typo",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-value-typo",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "BAD-FRONTMATTER-SCHEMA",
+        "path_substring": "typo-skill"
+      },
+      {
+        "tag": "BAD-FRONTMATTER-SCHEMA",
+        "path_substring": "default-skill"
+      },
+      {
+        "tag": "AGENT-BAD-SCHEMA",
+        "path_substring": "typo-agent"
+      },
+      {
+        "tag": "AGENT-BAD-SCHEMA",
+        "path_substring": "default-agent"
+      }
+    ],
+    "must_not_flag": [],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "`opuss` is not an alias although it starts with one",
+    "`default` is reported in skills and agents: the CLI sends it to the API as a model ID, which answers 404"
+  ]
+}

@@ -1,0 +1,3 @@
+Use tabs.
+
+@AGENTS.md

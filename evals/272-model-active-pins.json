@@ -1,0 +1,27 @@
+{
+  "id": "272-model-active-pins",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-active-pins",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "MODEL-RETIRED",
+      "BAD-FRONTMATTER-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "active IDs that share a prefix with a retired one are not reported",
+    "Bedrock IDs are skipped, and an @-dated Google Cloud ID of an active model is not reported"
+  ]
+}
