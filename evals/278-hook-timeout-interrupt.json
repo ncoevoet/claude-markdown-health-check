@@ -1,0 +1,28 @@
+{
+  "id": "278-hook-timeout-interrupt",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/hook-timeout-interrupt",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "SUSPICIOUS-TIMEOUT",
+        "path_substring": "Interrupt"
+      }
+    ],
+    "must_not_flag": [],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "Interrupt hooks default to 30s, so 120s is more than twice the default"
+  ]
+}

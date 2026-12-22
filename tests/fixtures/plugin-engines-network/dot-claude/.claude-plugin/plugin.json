@@ -1,0 +1,13 @@
+{
+  "name": "engines-demo",
+  "version": "1.0.0",
+  "description": "Declares the supported versions and the hosts it reaches.",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "network": {
+    "hosts": [
+      "api.example.com"
+    ]
+  }
+}

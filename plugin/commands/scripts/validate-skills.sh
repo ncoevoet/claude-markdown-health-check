@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # validate-skills.sh — Deterministic compliance checks for .claude/ ecosystem
-# Based on Anthropic's official best practices (verified 2026-10-06; adds XML tags in
+# Based on Anthropic's official best practices (verified 2026-12-22; adds XML tags in
 # descriptions, Windows paths, time-sensitive wording, vague names and reserved-word
 # portability; thresholds
 # re-checked against the live docs with no drift — name 64 / desc 1024 / skill
 # 500 lines / memory 200 lines+25600 bytes / listing 1% & 8000 floor & 1536 entry /
 # hook timeouts per event: command/http/mcp_tool 600, but 30 on UserPromptSubmit/
-# PreModelSwitch/PostModelSwitch and 10 on MessageDisplay; prompt 30; agent 60;
+# Interrupt/PreModelSwitch/PostModelSwitch and 10 on MessageDisplay; prompt 30; agent 60;
 # SessionEnd capped at 60):
 #   https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 #   https://code.claude.com/docs/en/skills
@@ -53,6 +53,11 @@ elif [ -f "$CLAUDE_DIR/../CLAUDE.md" ]; then
 else
     CLAUDE_MD="$CLAUDE_DIR/CLAUDE.md"
 fi
+# Set by resolve_agents_md: the project directory, the AGENTS.md files Claude Code reads
+# there, and whether one exists that it does not read.
+PROJECT_ROOT=""
+AGENTS_LOADED=()
+AGENTS_UNREAD=0
 EXIT_CODE=0
 ERRORS=0
 WARNINGS=0
@@ -91,20 +96,68 @@ WINDOWS_PATH_RE='[A-Za-z0-9_.-]+\\[A-Za-z0-9][A-Za-z0-9_.-]*\.[A-Za-z0-9]{1,5}\b
 TIME_MONTH='(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?'
 TIME_SENSITIVE_RE='\b(before|after|until|as +of|since) +('"$TIME_MONTH"' +([0-9]{1,2},? +)?[0-9]{4}|[0-9]{1,2} +'"$TIME_MONTH"' +[0-9]{4})\b'
 KNOWN_FRONTMATTER_FIELDS=("name" "description" "when_to_use" "allowed-tools" "disallowed-tools" "argument-hint" "arguments" "model" "color" "user-invocable" "disable-model-invocation" "effort" "context" "agent" "hooks" "paths" "shell" "hide-from-slash-command-tool" "background" "metadata" "license" "compatibility")
-MODEL_WHITELIST_RE='^(opus|sonnet|haiku|fable|inherit|claude-(opus|sonnet|haiku|fable)-[0-9])'
-# enforceAvailableModels (settings.json, then settings.local.json overriding): when
-# true with a non-empty availableModels list, a skill/agent `model:` outside that set
-# is flagged MODEL-NOT-AVAILABLE. Matched at family level (opus|sonnet|haiku|fable) so
-# an alias like `model: opus` is satisfied by any `claude-opus-*` entry — keeps FP low.
-ENFORCE_MODELS=0
+# `model:` values. Aliases: model-config.md "Model aliases". A full ID may carry a provider
+# prefix (us.anthropic., anthropic/), an @date or -v1:0 suffix, and [1m].
+MODEL_ID_RE='([A-Za-z0-9_.-]+[./])*claude-((opus|sonnet|haiku|fable|mythos)-[0-9][0-9a-z.-]*|mythos-preview|instant-[0-9][0-9a-z.-]*|[0-9][0-9a-z.-]*)(@[0-9a-z]+)?(:[0-9]+)?(\[1[mM]\])?|arn:aws[a-z-]*:bedrock:.+'
+# One set for skills, commands and subagents, matched in any letter case, as observed on CLI
+# 2.1.355. `default` is a /model value too, but in frontmatter the CLI sends it to the API as a
+# model ID, which answers 404 (references/frontmatter-schema.md "Model values").
+MODEL_VALUE_RE="^(inherit|(best|opus|sonnet|haiku|fable|opusplan)(\[1[mM]\])?|$MODEL_ID_RE)$"
+MODEL_VALUE_HINT="{best|opus|sonnet|haiku|fable|opusplan|inherit|full claude-… ID}"
+# Retired and deprecated model IDs: id (ERE, matched with or without its -YYYYMMDD date)<TAB>
+# state<TAB>documented replacement, if one is named. Source: platform.claude.com model-deprecations, read
+# 2026-12-22; refresh recipe in references/frontmatter-schema.md "Model lifecycle table".
+# Provider-prefixed IDs never match: Bedrock sets its own dates.
+MODEL_LIFECYCLE='claude-opus-4-5	deprecated, retires 2027-01-22	claude-opus-5-6
+claude-mythos-preview	deprecated, retirement date to be announced	an active model
+claude-sonnet-4-5	retired on 2026-11-30	claude-sonnet-5-6
+claude-opus-4-1	retired on 2026-08-05	claude-opus-4-8
+claude-(opus-4|opus-4-0)	retired on 2026-06-15	claude-opus-4-8
+claude-(sonnet-4|sonnet-4-0)	retired on 2026-06-15	claude-sonnet-5-5
+claude-3-haiku	retired on 2026-04-20	claude-haiku-4-5
+claude-3-5-haiku	retired on 2026-02-19	claude-haiku-4-5
+claude-3-7-sonnet	retired on 2026-02-19	claude-sonnet-5-5
+claude-3-opus	retired on 2026-01-05	claude-opus-4-8
+claude-3-5-sonnet	retired on 2025-10-28	claude-sonnet-5-5
+claude-3-sonnet	retired on 2025-07-21	claude-sonnet-5-5
+claude-2\.[01]	retired on 2025-07-21	claude-opus-4-8
+claude-(1|instant-1)\.[0-9]	retired on 2024-11-06	claude-haiku-4-5'
+# Same columns for Google Cloud IDs (@-dated), which follow Google's own shutdown dates. Source:
+# Google Cloud "Partner model deprecations", read 2026-12-22. Google names a replacement for
+# Sonnet 4.5 only; the other rows reuse Anthropic's. The three rows without a date are marked
+# deprecated in Anthropic's table of Google-managed models and are absent from Google's page.
+MODEL_LIFECYCLE_GOOGLE='claude-opus-4-5	deprecated, retires 2027-01-22	claude-opus-5-6
+claude-sonnet-4-5	retired on 2026-12-08	claude-sonnet-4-6
+claude-opus-4-1	deprecated, no shutdown date published	claude-opus-4-8
+claude-opus-4	deprecated, no shutdown date published	claude-opus-4-8
+claude-sonnet-4	deprecated, no shutdown date published	claude-sonnet-5-5
+claude-3-haiku	retired on 2026-08-23	claude-haiku-4-5
+claude-3-5-haiku	retired on 2026-07-05	claude-haiku-4-5
+claude-3-7-sonnet	retired on 2026-05-11	claude-sonnet-5-5
+claude-3-5-sonnet(-v2)?	retired on 2026-02-19	claude-sonnet-5-5
+claude-3-opus	retired on 2025-08-01	claude-opus-4-8'
+# Models whose window is 200K tokens unless the ID carries [1m] (model-config.md "Extended
+# context"): everything before Opus 4.7, Sonnet 5 and Haiku 5.5. Every other model runs at 1M.
+MODEL_200K_RE='claude-([1-3]|instant|haiku-4|sonnet-4|opus-4($|[^0-9-]|-[0-6]($|[^0-9])|-20))'
+CONTEXT_TOKENS_DEFAULT=1000000
+CONTEXT_TOKENS_200K=200000
+# Settings files that decide the session's model and listing budget, lowest precedence
+# first. The user file also applies to a project tree; auditing ~/.claude itself lists it
+# twice, which is harmless.
+EFFECTIVE_SETTINGS_FILES=("${HOME:-}/.claude/settings.json" "$CLAUDE_DIR/settings.json" "$CLAUDE_DIR/settings.local.json")
+# availableModels applies to skill, command and subagent `model:` with or without
+# enforceAvailableModels, and the lists of all settings files are concatenated
+# (model-config.md "Restrict model selection", "Merge behavior"). An empty list blocks
+# every named model, so whether a list is set at all is tracked separately.
 AVAILABLE_MODELS=""
+AVAILABLE_MODELS_SET=0
 if command -v jq >/dev/null 2>&1; then
-    for _sf in "$CLAUDE_DIR/settings.json" "$CLAUDE_DIR/settings.local.json"; do
+    for _sf in "${EFFECTIVE_SETTINGS_FILES[@]}"; do
         [ -f "$_sf" ] || continue
-        _ef=$(jq -r 'if .enforceAvailableModels == true then "1" elif .enforceAvailableModels == false then "0" else "" end' "$_sf" 2>/dev/null || echo "")
-        [ -n "$_ef" ] && ENFORCE_MODELS="$_ef"
-        _am=$(jq -r '(.availableModels // []) | if type=="array" then .[] else empty end' "$_sf" 2>/dev/null || true)
-        [ -n "$_am" ] && AVAILABLE_MODELS="$_am"
+        if jq -e '(.availableModels? | type) == "array"' "$_sf" >/dev/null 2>&1; then
+            AVAILABLE_MODELS_SET=1
+            AVAILABLE_MODELS+=$(jq -r '.availableModels[] | strings' "$_sf")$'\n'
+        fi
     done
 fi
 # allowedHttpHookUrls (docs: "Supports * as a wildcard. When set, hooks with
@@ -130,7 +183,8 @@ SKILLS_DIR_EXCLUDES=("bootstrap" "commands")
 # from the skill schema: tools/disallowedTools (not allowed-tools), permissionMode,
 # color, maxTurns, etc. See https://code.claude.com/docs/en/sub-agents
 AGENT_COLOR_RE='^(red|blue|green|yellow|purple|orange|pink|cyan)$'
-AGENT_PERMMODE_RE='^(default|acceptEdits|auto|dontAsk|bypassPermissions|plan)$'
+# `manual` is a documented alias of `default`.
+AGENT_PERMMODE_RE='^(default|manual|acceptEdits|auto|dontAsk|bypassPermissions|plan)$'
 # Fields a PLUGIN-provided subagent declares in vain — Claude Code silently ignores them.
 AGENT_PLUGIN_FORBIDDEN=("hooks" "mcpServers" "permissionMode" "initialPrompt")
 # Context-engineering thresholds — see
@@ -178,18 +232,137 @@ bold()   { printf '\033[1m%s\033[0m\n' "$1"; }
 error()   { red   "[ERROR] $1"; ERRORS=$((ERRORS + 1)); EXIT_CODE=1; }
 warning() { yellow "[WARN]  $1"; WARNINGS=$((WARNINGS + 1)); }
 
-# model_in_available <model> — is `model` permitted under AVAILABLE_MODELS? Exact
-# match, else family-level (the opus|sonnet|haiku|fable token in `model` appears in
-# some allowed entry). `inherit` is never constrained.
-model_in_available() {
-    local model="$1" fam line
-    [ "$model" = "inherit" ] && return 0
-    while IFS= read -r line; do
-        [ "$line" = "$model" ] && return 0
-    done <<< "$AVAILABLE_MODELS"
-    fam=$(printf '%s' "$model" | grep -oE 'opus|sonnet|haiku|fable' | head -1 || true)
-    [ -n "$fam" ] && printf '%s\n' "$AVAILABLE_MODELS" | grep -qF "$fam" && return 0
+# lower <text>
+lower() {
+    printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# extract_model <file> — the `model:` value without its quotes or trailing YAML comment,
+# empty for a YAML null, which the CLI treats as unset.
+extract_model() {
+    extract_field "$1" "model" | sed -E "s/(^|[[:space:]]+)#.*$//; s/^(null|Null|NULL|~)$//; s/^['\"]//; s/['\"]$//"
+}
+
+# effective_setting <jq path> — the value of the highest-precedence settings file that sets
+# it, empty when none does.
+effective_setting() {
+    local f v out=""
+    command -v jq >/dev/null 2>&1 || return 0
+    for f in "${EFFECTIVE_SETTINGS_FILES[@]}"; do
+        [ -f "$f" ] || continue
+        v=$(jq -r "$1 | scalars // empty" "$f" 2>/dev/null || true)
+        [ -n "$v" ] && out="$v"
+    done
+    printf '%s' "$out"
+}
+
+# effective_env <VAR> — an environment variable as set in a settings `env` block, else in
+# the environment of this script.
+effective_env() {
+    local v
+    v=$(effective_setting ".env?.$1?")
+    printf '%s' "${v:-${!1:-}}"
+}
+
+# is_truthy <value> — in any letter case, as env-vars.md documents.
+is_truthy() {
+    case "$(lower "$1")" in 1|true|yes|on) return 0 ;; esac
     return 1
+}
+
+# is_valid_model <model> — on Microsoft Foundry a model value is a deployment name
+# chosen by the user (model-config.md "Available models"), so any value is valid there.
+is_valid_model() {
+    printf '%s' "$1" | grep -qiE "$MODEL_VALUE_RE" || is_truthy "$(effective_env CLAUDE_CODE_USE_FOUNDRY)"
+}
+
+# model_in_available <model> — is `model` permitted under AVAILABLE_MODELS? An entry is a
+# family, a version prefix or a full ID. An entry naming a version turns that family's
+# wildcard off, but a family alias still resolves to the newest permitted version.
+# Provider prefixes are not stripped, so us.anthropic.claude-… needs its own entry, and so
+# does an @-dated Google Cloud ID. A value with no recognisable family (an opaque ARN) cannot be judged, so it passes.
+model_in_available() {
+    local model fam entry is_alias=0 wildcard=0 pinned=0
+    model=$(lower "${1%\[1[mM]\]}")
+    case "$model" in
+        inherit) return 0 ;;
+        # opusplan runs on Sonnet when no Opus version is permitted.
+        opusplan) model_in_available opus || model_in_available sonnet; return ;;
+        best) fam=opus; is_alias=1 ;;
+        opus|sonnet|haiku|fable) fam="$model"; is_alias=1 ;;
+        *) fam=$(printf '%s' "$model" | grep -oE 'opus|sonnet|haiku|fable|mythos' | head -1 || true) ;;
+    esac
+    [ -z "$fam" ] && return 0
+    while IFS= read -r entry; do
+        entry="${entry%\[1m\]}"
+        [ -z "$entry" ] && continue
+        [ "$entry" = "$model" ] && return 0
+        if [ "$entry" = "$fam" ]; then
+            wildcard=1
+            continue
+        fi
+        case "$entry" in *"$fam"-*) ;; *) continue ;; esac
+        [ "$is_alias" = 1 ] && return 0
+        pinned=1
+        case "$model" in "$entry"-*) return 0 ;; esac
+    done <<< "$(lower "$AVAILABLE_MODELS")"
+    [ "$wildcard" = 1 ] && [ "$pinned" = 0 ]
+}
+
+# check_model_retired <display> <model> — a pin on a retired or deprecated model ID.
+check_model_retired() {
+    local display="$1" model="${2%\[1[mM]\]}" id state replacement
+    local table="$MODEL_LIFECYCLE" platform="the Anthropic API"
+    if [[ "$model" == *@* ]]; then
+        table="$MODEL_LIFECYCLE_GOOGLE"
+        platform="Google Cloud"
+    fi
+    while IFS=$'\t' read -r id state replacement; do
+        if printf '%s' "$model" | grep -qiE "^($id)(-[0-9]{8}|-latest|@[0-9a-z]+)?$"; then
+            warning "[MODEL-RETIRED] $display: model '$model' ($state on $platform) — use $replacement or a family alias"
+            return 0
+        fi
+    done <<< "$table"
+    return 0
+}
+
+# check_model_policy <display> <model> — checks on a well-formed `model:` value.
+check_model_policy() {
+    check_model_retired "$1" "$2"
+    if [ "$AVAILABLE_MODELS_SET" = 1 ] && ! model_in_available "$2"; then
+        warning "[MODEL-NOT-AVAILABLE] $1: model '$2' is not permitted by settings availableModels — Claude Code runs it on another model"
+    fi
+    return 0
+}
+
+# default_context_tokens — the session's context window as far as settings and environment
+# tell: 1M, or 200K when 1M is turned off or the configured model has no 1M window by
+# default. Precedence: ANTHROPIC_MODEL, the `model` setting, ANTHROPIC_DEFAULT_MODEL
+# (model-config.md "Setting your model"); an alias follows its ANTHROPIC_DEFAULT_*_MODEL.
+default_context_tokens() {
+    local model pinned=""
+    if is_truthy "$(effective_env CLAUDE_CODE_DISABLE_1M_CONTEXT)"; then
+        echo "$CONTEXT_TOKENS_200K"
+        return 0
+    fi
+    model=$(effective_env ANTHROPIC_MODEL)
+    [ -z "$model" ] && model=$(effective_setting '.model?')
+    [ -z "$model" ] && model=$(effective_env ANTHROPIC_DEFAULT_MODEL)
+    model=$(lower "$model")
+    case "$model" in
+        best|opus|opusplan) pinned=$(effective_env ANTHROPIC_DEFAULT_OPUS_MODEL) ;;
+        sonnet) pinned=$(effective_env ANTHROPIC_DEFAULT_SONNET_MODEL) ;;
+        haiku) pinned=$(effective_env ANTHROPIC_DEFAULT_HAIKU_MODEL) ;;
+        fable) pinned=$(effective_env ANTHROPIC_DEFAULT_FABLE_MODEL) ;;
+    esac
+    model="${pinned:-$model}"
+    case "$model" in *\[1[mM]\]) echo "$CONTEXT_TOKENS_DEFAULT"; return 0 ;; esac
+    # Gateways write versions with a dot (claude-opus-4.8).
+    if printf '%s' "${model//./-}" | grep -qiE "$MODEL_200K_RE"; then
+        echo "$CONTEXT_TOKENS_200K"
+    else
+        echo "$CONTEXT_TOKENS_DEFAULT"
+    fi
 }
 ok()      { printf '  [OK]  %s\n' "$1"; }
 
@@ -608,11 +781,11 @@ validate_skill_md() {
 
     # Check: model field whitelist (when present).
     local model_field
-    model_field=$(extract_field "$skill_file" "model")
-    if [ -n "$model_field" ] && ! echo "$model_field" | grep -qE "$MODEL_WHITELIST_RE"; then
-        error "[BAD-FRONTMATTER-SCHEMA] $skill_name: model '$model_field' not in {opus|sonnet|haiku|fable|inherit|claude-(opus|sonnet|haiku|fable)-N}"
-    elif [ -n "$model_field" ] && [ "$ENFORCE_MODELS" = 1 ] && [ -n "$AVAILABLE_MODELS" ] && ! model_in_available "$model_field"; then
-        warning "[MODEL-NOT-AVAILABLE] $skill_name: model '$model_field' not in settings availableModels (enforceAvailableModels is on)"
+    model_field=$(extract_model "$skill_file")
+    if [ -n "$model_field" ] && ! is_valid_model "$model_field"; then
+        error "[BAD-FRONTMATTER-SCHEMA] $skill_name: model '$model_field' not in $MODEL_VALUE_HINT"
+    elif [ -n "$model_field" ]; then
+        check_model_policy "$skill_name" "$model_field"
     fi
 
     # Check: allowed-tools syntax. Tokens look like `Read`, `WebFetch`, or
@@ -755,12 +928,12 @@ validate_agent_md() {
         error "[AGENT-YAML-UNPARSED] $display: frontmatter is not parseable YAML ($fm_reason) — Claude Code reads no fields from the file (a plugin agent still loads, named after the file with every field ignored)"
     fi
 
-    # model whitelist (shared with skills).
-    model_field=$(extract_field "$agent_file" "model")
-    if [ -n "$model_field" ] && ! echo "$model_field" | grep -qE "$MODEL_WHITELIST_RE"; then
-        error "[AGENT-BAD-SCHEMA] $display: model '$model_field' not in {opus|sonnet|haiku|fable|inherit|claude-(opus|sonnet|haiku|fable)-N}"
-    elif [ -n "$model_field" ] && [ "$ENFORCE_MODELS" = 1 ] && [ -n "$AVAILABLE_MODELS" ] && ! model_in_available "$model_field"; then
-        warning "[MODEL-NOT-AVAILABLE] $display: model '$model_field' not in settings availableModels (enforceAvailableModels is on)"
+    # model value (same set as skills), then the shared model checks.
+    model_field=$(extract_model "$agent_file")
+    if [ -n "$model_field" ] && ! is_valid_model "$model_field"; then
+        error "[AGENT-BAD-SCHEMA] $display: model '$model_field' not in $MODEL_VALUE_HINT"
+    elif [ -n "$model_field" ]; then
+        check_model_policy "$display" "$model_field"
     fi
 
     # color enum.
@@ -773,7 +946,7 @@ validate_agent_md() {
     permmode_field=$(extract_field "$agent_file" "permissionMode")
     if [ -n "$permmode_field" ]; then
         if ! echo "$permmode_field" | grep -qE "$AGENT_PERMMODE_RE"; then
-            error "[AGENT-BAD-SCHEMA] $display: permissionMode '$permmode_field' not in {default|acceptEdits|auto|dontAsk|bypassPermissions|plan}"
+            error "[AGENT-BAD-SCHEMA] $display: permissionMode '$permmode_field' not in {default|manual|acceptEdits|auto|dontAsk|bypassPermissions|plan}"
         elif [ "$permmode_field" = "bypassPermissions" ]; then
             error "[AGENT-BYPASS-PERMS] $display: permissionMode 'bypassPermissions' disables every permission prompt for this agent"
         fi
@@ -997,7 +1170,29 @@ _extract_imports() {
     ' "$1" 2>/dev/null
 }
 
-# Recursively follow @imports from a CLAUDE.md / CLAUDE.local.md. Flags imports
+# _resolve_import <importing directory> <token> — the path an @import token points to.
+_resolve_import() {
+    case "$2" in
+        \~/*) printf '%s\n' "$HOME/${2#\~/}" ;;
+        /*)   printf '%s\n' "$2" ;;
+        ./*)  printf '%s\n' "$1/${2#./}" ;;
+        *)    printf '%s\n' "$1/$2" ;;
+    esac
+}
+
+_real_path() { readlink -f "$1" 2>/dev/null || printf '%s\n' "$1"; }
+
+# One key per document, however its path is spelled (docs/a.md, docs/../docs/a.md). A
+# symlinked document keeps a key of its own: its imports resolve from its own directory.
+_import_key() { printf '%s/%s\n' "$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" "$(basename "$1")"; }
+
+# True when walk_imports already followed an import to this file.
+_import_walked() {
+    case "$_imports_visited" in *"|$(_import_key "$1")|"*) return 0 ;; esac
+    return 1
+}
+
+# Recursively follow @imports from a CLAUDE.md / CLAUDE.local.md / AGENTS.md. Flags imports
 # that do not resolve (CLAUDEMD-DEAD-IMPORT) and chains deeper than the documented
 # 4-hop limit (IMPORT-TOO-DEEP). Cycle-safe via a visited set.
 _imports_visited=""
@@ -1008,12 +1203,7 @@ walk_imports() {
     base_dir=$(dirname "$file")
     while IFS= read -r tok; do
         [ -z "$tok" ] && continue
-        case "$tok" in
-            \~/*) resolved="$HOME/${tok#\~/}" ;;
-            /*)    resolved="$tok" ;;
-            ./*)   resolved="$base_dir/${tok#./}" ;;
-            *)     resolved="$base_dir/$tok" ;;
-        esac
+        resolved=$(_resolve_import "$base_dir" "$tok")
         if [ ! -e "$resolved" ]; then
             error "[CLAUDEMD-DEAD-IMPORT] $display: import @$tok does not resolve (looked at $resolved)"
             continue
@@ -1022,13 +1212,135 @@ walk_imports() {
             warning "[IMPORT-TOO-DEEP] $display: @import chain exceeds $IMPORT_MAX_DEPTH hops (at @$tok)"
             _too_deep_flagged=1
         fi
-        case "$_imports_visited" in *"|$resolved|"*) continue ;; esac
-        _imports_visited="$_imports_visited|$resolved|"
+        _import_walked "$resolved" && continue
+        _imports_visited="$_imports_visited|$(_import_key "$resolved")|"
         # An imported file is loaded every turn just like its importer, so it is
         # held to the same context-engineering budget.
         case "$resolved" in *.md) check_over_constrained "$resolved" "@$tok" ;; esac
         walk_imports "$resolved" "@$tok" $((depth + 1))
     done < <(_extract_imports "$file")
+}
+
+# _imports_reach <file> <target> — true when <file> is <target> (a symlink) or imports it,
+# directly or through other imports. Level by level, reading each file once.
+_imports_reach() {
+    local level="$1" target next seen="|" depth=0 f real tok resolved
+    target=$(_real_path "$2")
+    while [ -n "$level" ] && [ "$depth" -le "$IMPORT_MAX_DEPTH" ]; do
+        next=""
+        while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            real=$(_real_path "$f")
+            [ "$real" != "$target" ] || return 0
+            case "$seen" in *"|$real|"*) continue ;; esac
+            seen="$seen$real|"
+            while IFS= read -r tok; do
+                resolved=$(_resolve_import "$(dirname "$f")" "$tok")
+                [ ! -f "$resolved" ] || next="$next$resolved"$'\n'
+            done < <(_extract_imports "$f")
+        done <<< "$level"
+        level="$next"
+        depth=$((depth + 1))
+    done
+    return 1
+}
+
+_has_text() { [ -f "$1" ] && grep -q '[^[:space:]]' "$1" 2>/dev/null; }
+
+# _is_excluded <absolute path> — true when a claudeMdExcludes pattern of any settings file
+# matches it. As in check_claudemd_excludes, `*` crosses `/` here.
+_is_excluded() {
+    local sf pat
+    command -v jq >/dev/null 2>&1 || return 1
+    for sf in "${EFFECTIVE_SETTINGS_FILES[@]}"; do
+        [ -f "$sf" ] || continue
+        while IFS= read -r pat; do
+            case "$pat" in /*|'**'*) ;; *) continue ;; esac
+            [ -n "${1##$pat}" ] || return 0
+        done < <(jq -r '.claudeMdExcludes? | arrays | .[] | strings' "$sf" 2>/dev/null || true)
+    done
+    return 1
+}
+
+# Decide which AGENTS.md files Claude Code reads as project instructions (memory.md
+# "AGENTS.md"). By default it reads AGENTS.md and .claude/AGENTS.md only when no CLAUDE.md,
+# .claude/CLAUDE.md or CLAUDE.local.md exists in the project or in a directory above it;
+# ~/.claude/CLAUDE.md does not count, nor does a blank file or one that claudeMdExcludes
+# matches (both observed on CLI 2.1.355). An AGENTS.md that one of those files imports is
+# loaded as well. Reports an AGENTS.md that is not read (AGENTSMD-NOT-READ), except next to a CLAUDE.md of
+# the project itself: that is the documented default for a repository that carries both.
+resolve_agents_md() {
+    local home_claude="${HOME:-}/.claude" dir f b mode="" reason="" fix own=0 reached name by_import by_setting
+    local -a counted=()
+    _mhc_same_path "$CLAUDE_DIR" "$home_claude" && return 0
+    PROJECT_ROOT=$(cd "$CLAUDE_DIR" 2>/dev/null && pwd) || return 0
+    [ "$(basename "$PROJECT_ROOT")" != ".claude" ] || PROJECT_ROOT=$(dirname "$PROJECT_ROOT")
+    if ! _has_text "$PROJECT_ROOT/AGENTS.md" && ! _has_text "$PROJECT_ROOT/.claude/AGENTS.md"; then
+        return 0
+    fi
+    dir="$PROJECT_ROOT"
+    while :; do
+        for f in "$dir/CLAUDE.md" "$dir/.claude/CLAUDE.md" "$dir/CLAUDE.local.md"; do
+            _has_text "$f" || continue
+            _mhc_same_path "$(dirname "$f")" "$home_claude" && continue
+            _is_excluded "$f" && continue
+            counted+=("$f")
+            case "$f" in "$PROJECT_ROOT/CLAUDE.md"|"$PROJECT_ROOT/.claude/CLAUDE.md") own=1 ;; esac
+        done
+        [ "$dir" != "/" ] || break
+        dir=$(dirname "$dir")
+    done
+    # Only the user file counts here: Claude Code ignores pluginConfigs in project settings.
+    if command -v jq >/dev/null 2>&1 && [ -f "$home_claude/settings.json" ]; then
+        mode=$(jq -r '.pluginConfigs? | (.["cc-plugin-agents-md@builtin"]?, .["agents-md@builtin"]?) | .options?.instructionFiles? | strings' "$home_claude/settings.json" 2>/dev/null | head -1 || true)
+    fi
+    if [ "$(effective_setting '.enabledPlugins?["cc-plugin-agents-md@builtin"]? | booleans | tostring')" = "false" ]; then
+        mode="disabled"
+        reason="the built-in plugin that reads it is disabled in enabledPlugins"
+    elif [ "$mode" = "claude-md" ] || [ "$mode" = "managed-only" ]; then
+        reason="instructionFiles is '$mode' in the user settings"
+    elif [ "$mode" != "claude-md-and-agents-md" ] && [ "${#counted[@]}" -gt 0 ]; then
+        reason="${counted[0]#"$PROJECT_ROOT"/} takes its place"
+    fi
+    by_setting="set Project instructions to claude-md-and-agents-md in /config"
+    for f in "$PROJECT_ROOT/AGENTS.md" "$PROJECT_ROOT/.claude/AGENTS.md"; do
+        _has_text "$f" || continue
+        _is_excluded "$f" && continue
+        # Loaded already: a symlinked CLAUDE.md, or the other AGENTS.md.
+        reached=0
+        for b in "$CLAUDE_MD" ${AGENTS_LOADED[@]+"${AGENTS_LOADED[@]}"}; do
+            if [ -f "$b" ] && _mhc_same_path "$b" "$f"; then reached=1; break; fi
+        done
+        [ "$reached" = 0 ] || continue
+        # managed-only leaves out the CLAUDE.md files too, with what they import.
+        if [ -n "$reason" ] && [ "$mode" != "managed-only" ]; then
+            for b in ${counted[@]+"${counted[@]}"}; do
+                if _imports_reach "$b" "$f"; then reached=1; break; fi
+            done
+        fi
+        name="${f#"$PROJECT_ROOT"/}"
+        if [ -z "$reason" ] || [ "$reached" = 1 ]; then
+            AGENTS_LOADED+=("$f")
+        elif [ "$own" = 0 ]; then
+            AGENTS_UNREAD=1
+            by_import="import it with @$name from a CLAUDE.md at the project root"
+            case "$mode" in
+                disabled)     fix="$by_import" ;;
+                managed-only) fix="$by_setting" ;;
+                *)            fix="$by_import, or $by_setting" ;;
+            esac
+            warning "[AGENTSMD-NOT-READ] $name: Claude Code does not read this file, because $reason — $fix"
+        fi
+    done
+}
+
+# True for a CLAUDE.local.md that is a symlink to an audited AGENTS.md: same content, once.
+_is_loaded_agents_md() {
+    local ag
+    for ag in ${AGENTS_LOADED[@]+"${AGENTS_LOADED[@]}"}; do
+        _mhc_same_path "$ag" "$1" && return 0
+    done
+    return 1
 }
 
 # A CLAUDE.local.md holds personal overrides and should be gitignored. Deterministic
@@ -1050,6 +1362,8 @@ check_local_md_tracked() {
         [ "$in_repo" = 1 ] && [ "$found" = 0 ] \
             && warning "[LOCAL-MD-TRACKED] $(basename "$cl"): inside a git repo but not covered by a .gitignore — personal overrides should be gitignored"
     done
+    # A covered file leaves the last test false, which `set -e` would take as a failure.
+    return 0
 }
 
 # Flag settings.json `guides` paths that do not resolve on disk.
@@ -1265,7 +1579,7 @@ check_hook_matchers() {
 }
 
 # Flag hook timeouts above 2x the documented default. command/http/mcp_tool 600s
-# (30s on UserPromptSubmit, PreModelSwitch, PostModelSwitch; 10s on
+# (30s on UserPromptSubmit, Interrupt, PreModelSwitch, PostModelSwitch; 10s on
 # MessageDisplay), prompt 30s, agent 60s. SessionEnd hooks share a budget Claude
 # Code raises to the longest per-hook timeout, up to 60s, so they are capped.
 check_hook_timeouts() {
@@ -1281,9 +1595,9 @@ check_hook_timeouts() {
         case "$typ" in
             command|http|mcp_tool)
                 case "$ev" in
-                    UserPromptSubmit|PreModelSwitch|PostModelSwitch) def=$HOOK_TIMEOUT_FAST_EVENT ;;
-                    MessageDisplay)                                  def=$HOOK_TIMEOUT_MESSAGEDISPLAY ;;
-                    *)                                               def=$HOOK_TIMEOUT_COMMAND ;;
+                    UserPromptSubmit|Interrupt|PreModelSwitch|PostModelSwitch) def=$HOOK_TIMEOUT_FAST_EVENT ;;
+                    MessageDisplay)                                            def=$HOOK_TIMEOUT_MESSAGEDISPLAY ;;
+                    *)                                                         def=$HOOK_TIMEOUT_COMMAND ;;
                 esac ;;
             prompt) def=$HOOK_TIMEOUT_PROMPT ;;
             agent)  def=$HOOK_TIMEOUT_AGENT ;;
@@ -1376,10 +1690,10 @@ check_settings_security() {
 # --- settings scope (source: settings-reference "Scope" column; refresh recipe in
 # references/permission-hygiene.md "Settings scope table") -----------------------
 # Dotted entries are nested paths. A parent already listed makes its children redundant.
-# Scope "Managed": ignored in user, project and local files (38 keys + the alias allowedMarketplaces = 39 entries)
-SETTINGS_KEYS_MANAGED_ONLY=(allowAllClaudeAiMcps allowClaudeInChromeWithManagedMcp allowedChannelPlugins allowedProviders allowManagedHooksOnly allowManagedMcpServersOnly allowManagedPermissionRulesOnly availableModelsMatch blockedMarketplaces browserExternalPageTools channelsEnabled claudeMd deniedModels disableBrowserExternalNavigation disableCommandPluginSources disableDesktopLocalSessions disableMobileSimulatorTools disableSideloadFlags forceLoginGatewayUrl forceRemoteSettingsRefresh gatewayInternalNetworks managedMcpServers managedSourcesBehavior modelPricing parentSettingsBehavior pluginSuggestionMarketplaces pluginTrustMessage policyHelper requiredMaximumVersion requiredMinimumVersion sandbox.bwrapPath sandbox.filesystem.allowManagedReadPathsOnly sandbox.network.allowManagedDomainsOnly sandbox.socatPath sshHostAllowlist strictKnownMarketplaces allowedMarketplaces strictPluginOnlyCustomization wslInheritsWindowsSettings)
-# Scope "User or managed": ignored in project and local files (25)
-SETTINGS_KEYS_USER_OR_MANAGED=(askUserQuestionTimeout appendPlugins autoContinueAtUsageLimit autoMode bashEditDiffEnabled desktopSessionCleanupPeriodDays dialogExpiry feedbackDrafts footerLinksRegexes modelPicker pluginConfigs prependPlugins processWrapper sandbox.allowAppleEvents sandbox.credentials.allowPlaintextInject sandbox.credentials.awsPairs sandbox.credentials.sigv4 sandbox.filesystem.disabled sandbox.network.strictAllowlist sandbox.network.tlsTerminate sandbox.ripgrep skipAutoPermissionPrompt spellcheck sshConfigs vimInsertModeRemaps)
+# Scope "Managed": ignored in user, project and local files (47 keys + the alias allowedMarketplaces = 48 entries)
+SETTINGS_KEYS_MANAGED_ONLY=(allowAllClaudeAiMcps allowClaudeInChromeWithManagedMcp allowedAdminConsoleOrgUUIDs allowedChannelPlugins allowedProviders allowManagedHooksOnly allowManagedMcpServersOnly allowManagedPermissionRulesOnly allowMobileSimulatorToolsOutsideSandbox allowNestedModelAccessUnderForceLogin attributionProjectPolicy availableModelsMatch blockedMarketplaces browserExternalPageTools channelsEnabled claudeMd deniedModels desktopMcpServersListScope disableBrowserExternalNavigation disableCommandPluginSources disableDesktopLocalSessions disableDirectMcpSkills disableMobileSimulatorTools disableRemotePreviewScripts disableSideloadFlags disableWindowsBashCommandSplit enforceAnthropicSignIn forceRemoteSettingsRefresh gatewayInternalNetworks inferenceIdpOidc managedMcpServers managedSourcesBehavior modelPricing parentSettingsBehavior pluginSuggestionMarketplaces pluginTrustMessage policyHelper requiredMaximumVersion requiredMinimumVersion sandbox.bwrapPath sandbox.filesystem.allowManagedReadPathsOnly sandbox.network.allowManagedDomainsOnly sandbox.socatPath sshHostAllowlist strictKnownMarketplaces allowedMarketplaces strictPluginOnlyCustomization wslInheritsWindowsSettings)
+# Scope "User or managed": ignored in project and local files (33)
+SETTINGS_KEYS_USER_OR_MANAGED=(appendPlugins askUserQuestionTimeout autoContinueAtUsageLimit autoMode axScreenReader bashEditDiffEnabled customHeadersHelper desktopSessionCleanupPeriodDays dialogExpiry feedbackDrafts footerLinksRegexes forceLoginGatewayUrl modelPicker permissions.denyInsteadOfPrompting pluginConfigs prependPlugins processWrapper sandbox.allowAppleEvents sandbox.allowNestedUserNamespaces sandbox.allowNewRepositories sandbox.credentials.allowPlaintextInject sandbox.credentials.awsPairs sandbox.credentials.preset sandbox.credentials.sigv4 sandbox.filesystem.disabled sandbox.network.strictAllowlist sandbox.network.tlsTerminate sandbox.ripgrep skipAutoPermissionPrompt spellcheck sshConfigs sshHostCommands vimInsertModeRemaps)
 # Scope "User, local, or managed": ignored in project files only (4)
 SETTINGS_KEYS_USER_LOCAL_MANAGED=(skipDangerousModePermissionPrompt syncClaudeAiPlugins syncClaudeAiSkills useAutoModeDuringPlan)
 # env variables (matched on the NAME) that project and local settings may not set
@@ -1400,7 +1714,9 @@ keybindingFlavor	deprecated since v2.1.261 and has no effect — remove it
 voiceEnabled	deprecated since v2.1.92 — use voice.enabled
 permissionExplainerEnabled	removed in v2.1.257 and has no effect — remove it
 taskOutputMaxChars	removed in v2.1.277 and has no effect — remove it
-teammateDefaultModel	removed in v2.1.234 and has no effect — remove it'
+teammateDefaultModel	removed in v2.1.234 and has no effect — remove it
+subagentStatusLine	removed in v2.1.323 and has no effect — remove it
+advisorModel	deprecated — the advisor turns off starting in January 2027'
 # Of those, the "Global config" keys also live in ~/.claude.json
 SETTINGS_KEYS_GLOBAL_CONFIG_REMOVED=(permissionExplainerEnabled teammateDefaultModel)
 
@@ -1474,6 +1790,15 @@ check_settings_deprecated_keys() {
             warning "[SETTINGS-DEPRECATED-KEY] $display: '$k' is $msg"
         fi
     done <<<"$SETTINGS_KEYS_REMOVED"
+    return 0
+}
+
+# The `model` setting pins a model the same way frontmatter does.
+check_settings_model() {
+    local json_file="$1" display="$2" model
+    command -v jq >/dev/null 2>&1 || return 0
+    model=$(jq -r '.model? | strings' "$json_file" 2>/dev/null || true)
+    [ -n "$model" ] && check_model_retired "$display" "$model"
     return 0
 }
 
@@ -1784,9 +2109,12 @@ check_instruction_duplication() {
     local tmp f disp line n where snippet
     tmp=$(mktemp) || return 0
     for f in "$CLAUDE_MD" "$CLAUDE_DIR/CLAUDE.local.md" "$CLAUDE_DIR/../CLAUDE.local.md" \
+             ${AGENTS_LOADED[@]+"${AGENTS_LOADED[@]}"} \
              "$CLAUDE_DIR"/rules/*.md "$SKILLS_DIR"/*/SKILL.md "$COMMANDS_DIR"/*.md; do
         [ -f "$f" ] || continue
+        case "$f" in */CLAUDE.local.md) _is_loaded_agents_md "$f" && continue ;; esac
         case "$f" in
+            "$PROJECT_ROOT/AGENTS.md"|"$PROJECT_ROOT/.claude/AGENTS.md") disp=${f#"$PROJECT_ROOT"/} ;;
             "$CLAUDE_DIR/../"*) disp=$(basename "$f") ;;
             "$CLAUDE_DIR/"*)    disp=${f#"$CLAUDE_DIR"/} ;;
             *)                  disp=$(basename "$f") ;;
@@ -1892,6 +2220,33 @@ check_claudemd_memory_drift() {
     if [ "${n:-0}" -ge "$MEMORY_DRIFT_MIN_BULLETS" ]; then
         warning "[CLAUDEMD-MEMORY-DRIFT] $display: $n memory-shaped facts (first at line $first) — auto-memory keeps these out of every-turn context"
     fi
+}
+
+# The checks every loaded instruction file gets: CLAUDE.md, CLAUDE.local.md, AGENTS.md. An
+# AGENTS.md that one of the others imports already had its own imports and density checked.
+check_instruction_body() {
+    check_dead_refs_in_file "$1" "$2"
+    check_npm_scripts_in_file "$1" "$2"
+    if [ "$(basename "$1")" != "AGENTS.md" ] || ! _import_walked "$1"; then
+        # An import that leads back to AGENTS.md must not walk it again.
+        [ "$(basename "$1")" != "AGENTS.md" ] || _imports_visited="$_imports_visited|$(_import_key "$1")|"
+        walk_imports "$1" "$2" 0
+        check_over_constrained "$1" "$2"
+    fi
+    check_claudemd_obvious "$1" "$2"
+    check_claudemd_memory_drift "$1" "$2"
+}
+
+# The length limit plus those checks, for the shared files (CLAUDE.md, AGENTS.md).
+check_instruction_file() {
+    local file="$1" display="$2" lines
+    lines=$(wc -l < "$file")
+    if [ "$lines" -gt "$CLAUDE_MD_MAX_LINES" ]; then
+        error "$display is $lines lines (target: <$CLAUDE_MD_MAX_LINES). Loaded every turn — trim or use imports."
+    else
+        ok "$display: $lines lines (under $CLAUDE_MD_MAX_LINES)"
+    fi
+    check_instruction_body "$file" "$display"
 }
 
 # Detect basename overlap between skills/ and commands/. Same name in both
@@ -2145,25 +2500,18 @@ compute_listing_cost() {
 #   1. SLASH_COMMAND_TOOL_CHAR_BUDGET env var (documented hard override).
 #   2. settings.json `skillListingBudgetFraction` × CLAUDE_CONTEXT_TOKENS × 4.
 #   3. LISTING_BUDGET_FRACTION_DEFAULT (0.01) × CLAUDE_CONTEXT_TOKENS × 4.
-# CLAUDE_CONTEXT_TOKENS defaults to 200000 (Sonnet/Haiku worst case); set it
-# to 1000000 for Opus 1M sessions to avoid under-flagging budget overflows.
+# CLAUDE_CONTEXT_TOKENS overrides the window that default_context_tokens reads from settings.
 if [ "$LISTING_COST_ONLY" = 1 ]; then
-    # settings.json maxSkillDescriptionChars overrides the per-entry cap.
-    if [ -f "$CLAUDE_DIR/settings.json" ] && command -v jq >/dev/null 2>&1; then
-        msdc=$(jq -r 'if type == "object" then .maxSkillDescriptionChars else null end | scalars // empty' "$CLAUDE_DIR/settings.json" 2>/dev/null || true)
-        case "$msdc" in ''|*[!0-9]*) ;; *) DESC_SOFT_MAX=$msdc ;; esac
-    fi
+    # settings.json skillListingMaxDescChars overrides the per-entry cap.
+    msdc=$(effective_setting '.skillListingMaxDescChars?')
+    case "$msdc" in ''|*[!0-9]*) ;; *) DESC_SOFT_MAX=$msdc ;; esac
     read -r LIST_TOTAL LIST_COUNT < <(compute_listing_cost)
-    CONTEXT_TOKENS="${CLAUDE_CONTEXT_TOKENS:-200000}"
+    CONTEXT_TOKENS="${CLAUDE_CONTEXT_TOKENS:-$(default_context_tokens)}"
     if [ -n "${SLASH_COMMAND_TOOL_CHAR_BUDGET:-}" ]; then
         EFFECTIVE_BUDGET="$SLASH_COMMAND_TOOL_CHAR_BUDGET"
     else
-        FRACTION="$LISTING_BUDGET_FRACTION_DEFAULT"
-        SETTINGS_JSON="$CLAUDE_DIR/settings.json"
-        if [ -f "$SETTINGS_JSON" ] && command -v jq >/dev/null 2>&1; then
-            v=$(jq -r 'if type == "object" then .skillListingBudgetFraction else null end | scalars // empty' "$SETTINGS_JSON" 2>/dev/null || true)
-            [ -n "$v" ] && FRACTION="$v"
-        fi
+        FRACTION=$(effective_setting '.skillListingBudgetFraction?')
+        FRACTION="${FRACTION:-$LISTING_BUDGET_FRACTION_DEFAULT}"
         EFFECTIVE_BUDGET=$(awk -v f="$FRACTION" -v c="$CONTEXT_TOKENS" -v floor="$LISTING_BUDGET_FLOOR" \
             'BEGIN{ b = c * 4 * f; if (b < floor) b = floor; printf "%d", b }')
     fi
@@ -2186,31 +2534,21 @@ echo ""
 
 # --- Check 1: CLAUDE.md (line count + dead .claude/ references) ---
 bold "--- CLAUDE.md ---"
+resolve_agents_md
 if [ -f "$CLAUDE_MD" ]; then
-    lines=$(wc -l < "$CLAUDE_MD")
-    if [ "$lines" -gt "$CLAUDE_MD_MAX_LINES" ]; then
-        error "CLAUDE.md is $lines lines (target: <$CLAUDE_MD_MAX_LINES). Loaded every turn — trim or use imports."
-    else
-        ok "CLAUDE.md: $lines lines (under $CLAUDE_MD_MAX_LINES)"
-    fi
-    check_dead_refs_in_file "$CLAUDE_MD" "CLAUDE.md"
-    check_npm_scripts_in_file "$CLAUDE_MD" "CLAUDE.md"
-    walk_imports "$CLAUDE_MD" "CLAUDE.md" 0
-    check_over_constrained "$CLAUDE_MD" "CLAUDE.md"
-    check_claudemd_obvious "$CLAUDE_MD" "CLAUDE.md"
-    check_claudemd_memory_drift "$CLAUDE_MD" "CLAUDE.md"
-else
+    check_instruction_file "$CLAUDE_MD" "CLAUDE.md"
+elif [ "${#AGENTS_LOADED[@]}" -eq 0 ] && [ "$AGENTS_UNREAD" = 0 ]; then
     warning "No CLAUDE.md found"
 fi
 # CLAUDE.local.md — personal, gitignored overrides; dead-ref + import checks too.
 for cl in "$CLAUDE_DIR/CLAUDE.local.md" "$CLAUDE_DIR/../CLAUDE.local.md"; do
     [ -f "$cl" ] || continue
-    check_dead_refs_in_file "$cl" "$(basename "$cl")"
-    check_npm_scripts_in_file "$cl" "$(basename "$cl")"
-    walk_imports "$cl" "$(basename "$cl")" 0
-    check_over_constrained "$cl" "$(basename "$cl")"
-    check_claudemd_obvious "$cl" "$(basename "$cl")"
-    check_claudemd_memory_drift "$cl" "$(basename "$cl")"
+    _is_loaded_agents_md "$cl" && continue
+    check_instruction_body "$cl" "$(basename "$cl")"
+done
+# After the files that may import them.
+for ag in ${AGENTS_LOADED[@]+"${AGENTS_LOADED[@]}"}; do
+    check_instruction_file "$ag" "${ag#"$PROJECT_ROOT"/}"
 done
 # Guides CLAUDE.md routes to — ground their `npm run` mentions the same way.
 if [ -d "$CLAUDE_DIR/documentation/guides" ]; then
@@ -2383,6 +2721,7 @@ for settings_file in "$CLAUDE_DIR/settings.json" "$CLAUDE_DIR/settings.local.jso
         check_settings_security      "$settings_file" "$sdisp"
         check_settings_scope_ignored   "$settings_file" "$sdisp"
         check_settings_deprecated_keys "$settings_file" "$sdisp"
+        check_settings_model           "$settings_file" "$sdisp"
         check_claudemd_excludes        "$settings_file" "$sdisp"
         check_worktree_sparse          "$settings_file" "$sdisp"
     fi
@@ -2449,6 +2788,9 @@ if [ -f "$CLAUDE_MD" ]; then
 else
     echo "  CLAUDE.md lines:          N/A"
 fi
+for ag in ${AGENTS_LOADED[@]+"${AGENTS_LOADED[@]}"}; do
+    echo "  ${ag#"$PROJECT_ROOT"/} lines:          $(wc -l < "$ag")"
+done
 
 if [ "$ERRORS" -gt 0 ]; then
     red "  Errors:   $ERRORS"

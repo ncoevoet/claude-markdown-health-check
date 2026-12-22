@@ -1,0 +1,26 @@
+{
+  "id": "276-model-available-merged",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-available-merged",
+    "needs_home_override": true,
+    "home_project_tree": true,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "MODEL-NOT-AVAILABLE"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "availableModels lists from user, project and local settings are concatenated"
+  ]
+}

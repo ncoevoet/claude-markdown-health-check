@@ -1,0 +1,32 @@
+{
+  "id": "292-agentsmd-setting-both",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/agentsmd-setting-both",
+    "needs_home_override": true,
+    "home_project_tree": true,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "CLAUDEMD-DEAD-IMPORT",
+        "path_substring": "AGENTS.md: import"
+      }
+    ],
+    "must_not_flag": [
+      "AGENTSMD-NOT-READ"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "claude-md-and-agents-md in the user settings loads AGENTS.md next to CLAUDE.md",
+    "the plugin ID used before v2.1.285 still counts"
+  ]
+}

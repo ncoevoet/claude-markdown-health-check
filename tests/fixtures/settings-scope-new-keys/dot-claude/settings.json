@@ -1,0 +1,26 @@
+{
+  "allowedAdminConsoleOrgUUIDs": true,
+  "allowMobileSimulatorToolsOutsideSandbox": true,
+  "allowNestedModelAccessUnderForceLogin": true,
+  "attributionProjectPolicy": true,
+  "desktopMcpServersListScope": true,
+  "disableDirectMcpSkills": true,
+  "disableRemotePreviewScripts": true,
+  "disableWindowsBashCommandSplit": true,
+  "enforceAnthropicSignIn": true,
+  "inferenceIdpOidc": true,
+  "axScreenReader": true,
+  "customHeadersHelper": true,
+  "forceLoginGatewayUrl": true,
+  "sshHostCommands": true,
+  "permissions": {
+    "denyInsteadOfPrompting": true
+  },
+  "sandbox": {
+    "allowNestedUserNamespaces": true,
+    "allowNewRepositories": true,
+    "credentials": {
+      "preset": "x"
+    }
+  }
+}

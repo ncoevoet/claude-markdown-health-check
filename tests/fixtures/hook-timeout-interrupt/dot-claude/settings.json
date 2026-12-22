@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "true",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

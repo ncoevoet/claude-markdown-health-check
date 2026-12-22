@@ -29,7 +29,7 @@ For each finding in the chosen scope, in file-then-line order:
 4. If a change is not a single safe edit — architectural, cross-file, ambiguous — record it as `manual follow-up`; do not guess.
 
 Guardrails:
-- Edit only files inside the audited ecosystem trees (skills, hooks, settings, guides, patterns, references, and the project CLAUDE.md). Never touch anything else.
+- Edit only files inside the audited ecosystem trees (skills, hooks, settings, guides, patterns, references, and the project CLAUDE.md or AGENTS.md). Never touch anything else.
 - Never delete a file the user did not approve via the chosen scope.
 - A change needing a new file or a destructive rewrite is `manual follow-up`, never automatic.
 

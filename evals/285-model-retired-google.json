@@ -1,0 +1,61 @@
+{
+  "id": "285-model-retired-google",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-retired-google",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "google-skill"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "google-agent"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "google-v2"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "settings.json"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-sonnet-4-5@20250929' (retired on 2026-12-08 on Google Cloud) — use claude-sonnet-4-6"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-opus-4-5@20251101' (deprecated, retires 2027-01-22 on Google Cloud) — use claude-opus-5-6"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-3-5-sonnet-v2@20241022' (retired on 2026-02-19 on Google Cloud) — use claude-sonnet-5-5"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-opus-4@20250514' (deprecated, no shutdown date published on Google Cloud) — use claude-opus-4-8"
+      }
+    ],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA",
+      "AGENT-BAD-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "an @-dated ID is a Google Cloud ID and gets Google Cloud's own shutdown date and wording",
+    "the [1m] suffix does not hide the pin",
+    "a deprecated model without a Google Cloud date never gets the Anthropic API date"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "268-model-values-valid",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-values-valid",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA",
+      "AGENT-BAD-SCHEMA",
+      "MODEL-RETIRED",
+      "MODEL-NOT-AVAILABLE"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "every alias the CLI resolves, provider-form ID and [1m] suffix is accepted in skill `model:`",
+    "subagents take the same aliases as skills, `best` and `opusplan` included",
+    "aliases match in any letter case",
+    "a YAML comment or single quotes around the value do not make it invalid",
+    "null, ~ and a comment alone mean the field is unset"
+  ]
+}

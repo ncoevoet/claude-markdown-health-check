@@ -1,0 +1,62 @@
+{
+  "id": "271-model-retired",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-retired",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "pinned-skill"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "pinned-agent"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "pinned-command"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "settings.json"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-sonnet-4-5' (retired on 2026-11-30 on the Anthropic API) — use claude-sonnet-5-6"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "claude-opus-4-5-20251101' (deprecated, retires 2027-01-22 on the Anthropic API) — use claude-opus-5-6"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "Claude-3-7-Sonnet-20250219' (retired on 2026-02-19 on the Anthropic API) — use claude-sonnet-5-5"
+      },
+      {
+        "tag": "MODEL-RETIRED",
+        "path_substring": "(retired on 2026-08-05 on the Anthropic API) — use claude-opus-4-8"
+      }
+    ],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA",
+      "AGENT-BAD-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "retired and deprecated model IDs are reported in skills, commands, agents and the settings `model` key",
+    "dated and undated IDs both match; the IDs stay valid schema values",
+    "the message gives the documented date and replacement",
+    "a retired ID is recognised in any letter case"
+  ]
+}

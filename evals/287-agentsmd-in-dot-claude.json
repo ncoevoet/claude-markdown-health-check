@@ -1,0 +1,30 @@
+{
+  "id": "287-agentsmd-in-dot-claude",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/agentsmd-in-dot-claude",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "CLAUDEMD-DEAD-IMPORT",
+        "path_substring": ".claude/AGENTS.md: import"
+      }
+    ],
+    "must_not_flag": [
+      "AGENTSMD-NOT-READ"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    ".claude/AGENTS.md is read like a root AGENTS.md"
+  ]
+}

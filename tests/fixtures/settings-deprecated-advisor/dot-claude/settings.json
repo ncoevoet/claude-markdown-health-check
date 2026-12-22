@@ -1,0 +1,7 @@
+{
+  "advisorModel": "opus",
+  "subagentStatusLine": {
+    "type": "command",
+    "command": "true"
+  }
+}

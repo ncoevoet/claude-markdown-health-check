@@ -1,0 +1,35 @@
+{
+  "id": "275-model-available-family-pinned",
+  "command": "markdown-health-check",
+  "fixture": {
+    "kind": "claude-tree",
+    "dir": "tests/fixtures/model-available-family-pinned",
+    "needs_home_override": false,
+    "scanners": [
+      "validate-skills"
+    ]
+  },
+  "grader": {
+    "method": "code"
+  },
+  "success_criteria": {
+    "must_detect": [
+      {
+        "tag": "MODEL-NOT-AVAILABLE",
+        "path_substring": "unlisted-sonnet"
+      },
+      {
+        "tag": "MODEL-NOT-AVAILABLE",
+        "path_substring": "vertex-dated"
+      }
+    ],
+    "must_not_flag": [
+      "BAD-FRONTMATTER-SCHEMA"
+    ],
+    "expect_clean": false
+  },
+  "expected_behavior": [
+    "an entry naming a version turns off the wildcard of its family",
+    "an undated entry does not permit the @-dated Google Cloud ID"
+  ]
+}
